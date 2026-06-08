@@ -1,0 +1,15 @@
+# 환경 변수 / 시크릿
+.env
+.env.*
+
+# Claude Code 내부 설정
+.claude/
+.mcp.json
+.openchrome/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# n8n 로컬 데이터
+n8n/local-files/

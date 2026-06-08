@@ -1,0 +1,220 @@
+{
+  "meta": {
+    "sourceWorkflowId": "Ecm42yp77cGqJlZt",
+    "savedAt": "2026-06-08",
+    "instanceUrl": "http://localhost:5678"
+  },
+  "name": "[CRON] 매일 아침 AI 브리핑 → Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "node-schedule",
+      "name": "매일 09:00 KST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [256, 304]
+    },
+    {
+      "parameters": {
+        "url": "https://api.openweathermap.org/data/2.5/weather?q=Seoul&units=metric&lang=kr&appid=YOUR_OPENWEATHERMAP_API_KEY",
+        "options": {}
+      },
+      "id": "node-weather",
+      "name": "서울 날씨 조회",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [560, 304],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "url": "https://news.google.com/rss?hl=ko&gl=KR&ceid=KR:ko",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "node-news",
+      "name": "주요 뉴스 RSS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [864, 304],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "url": "https://api.frankfurter.app/latest?from=USD&to=KRW",
+        "options": {}
+      },
+      "id": "node-exchange",
+      "name": "달러 환율 조회",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [1152, 304],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const weather = $('서울 날씨 조회').item.json;\nconst newsData = $('주요 뉴스 RSS').item.json;\nconst fx = $('달러 환율 조회').item.json;\n\nconst newsXml = newsData.data || newsData.body || '';\nconst titles = [];\nlet pos = 0;\nwhile (titles.length < 6 && pos < newsXml.length) {\n  const open = newsXml.indexOf('<title>', pos);\n  if (open === -1) break;\n  const close = newsXml.indexOf('</title>', open);\n  if (close === -1) break;\n  let t = newsXml.substring(open + 7, close);\n  if (t.startsWith('<![CDATA[')) t = t.slice(9, -3);\n  titles.push(t.trim());\n  pos = close + 8;\n}\nconst newsTitles = titles.slice(2, 7).map((t, i) => (i + 1) + '. ' + t).join('\\n');\n\nconst temp = weather.main?.temp ?? '알 수 없음';\nconst feel = weather.main?.feels_like ?? '알 수 없음';\nconst desc = weather.weather?.[0]?.description ?? '';\nconst humidity = weather.main?.humidity ?? '';\nconst wind = weather.wind?.speed ?? '';\nconst krw = Math.round(fx.rates?.KRW ?? 0).toLocaleString('ko-KR');\nconst fxDate = fx.date ?? '';\n\nconst prompt = '아래 정보를 바탕으로 팀원들을 위한 아침 브리핑을 한국어로 작성해주세요.\\n간결하고 읽기 쉽게, 이모지를 적절히 사용하여 작성해주세요.\\n\\n[서울 날씨]\\n기온: ' + temp + '도C (체감 ' + feel + '도C)\\n날씨: ' + desc + '\\n습도: ' + humidity + '% | 풍속: ' + wind + 'm/s\\n\\n[주요 뉴스 5건]\\n' + newsTitles + '\\n\\n[달러 환율 - ' + fxDate + ']\\n1 USD = ' + krw + ' KRW\\n\\n형식:\\n- 제목: 오늘의 아침 브리핑 (날짜 포함)\\n- 날씨 요약 1~2문장\\n- 뉴스 5건 (각 1줄 요약)\\n- 환율 한 줄\\n- 마무리 인사';\n\nreturn [{ json: { prompt } }];"
+      },
+      "id": "node-code",
+      "name": "데이터 통합 및 프롬프트 생성",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1456, 304]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_OPENAI_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"model\": \"gpt-4o-mini\", \"max_tokens\": 1024, \"messages\": [{\"role\": \"user\", \"content\": {{JSON.stringify($json.prompt)}}}]}",
+        "options": {}
+      },
+      "id": "node-openai",
+      "name": "ChatGPT AI 요약",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [1760, 304],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://slack.com/api/chat.postMessage",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_SLACK_BOT_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"channel\": \"#n8n-workflow\", \"text\": {{JSON.stringify($json.choices[0].message.content)}}}",
+        "options": {}
+      },
+      "id": "node-slack",
+      "name": "Slack 채널 전송",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [2064, 304],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "매일 09:00 KST": {
+      "main": [
+        [
+          {
+            "node": "서울 날씨 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "서울 날씨 조회": {
+      "main": [
+        [
+          {
+            "node": "주요 뉴스 RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "주요 뉴스 RSS": {
+      "main": [
+        [
+          {
+            "node": "달러 환율 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "달러 환율 조회": {
+      "main": [
+        [
+          {
+            "node": "데이터 통합 및 프롬프트 생성",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "데이터 통합 및 프롬프트 생성": {
+      "main": [
+        [
+          {
+            "node": "ChatGPT AI 요약",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ChatGPT AI 요약": {
+      "main": [
+        [
+          {
+            "node": "Slack 채널 전송",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "binaryMode": "separate"
+  },
+  "tags": []
+}

@@ -1,0 +1,127 @@
+{
+  "name": "01. 안녕하세요! - 첫 번째 n8n 워크플로우",
+  "nodes": [
+    {
+      "id": "a1b2c3d4-0001-0001-0001-000000000001",
+      "name": "🟢 시작: 수동 실행 버튼",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "parameters": {},
+      "notes": "▶ 이 버튼을 클릭하면 워크플로우가 시작됩니다.\n초보자 팁: 모든 워크플로우는 '트리거(Trigger)' 노드로 시작해요!"
+    },
+    {
+      "id": "a1b2c3d4-0001-0001-0001-000000000002",
+      "name": "📝 데이터 설정: 이름 입력",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [460, 300],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-001",
+              "name": "name",
+              "value": "n8n 사용자",
+              "type": "string"
+            },
+            {
+              "id": "field-002",
+              "name": "city",
+              "value": "서울",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "notes": "📌 Set 노드는 데이터를 직접 입력하거나 수정할 때 사용해요.\n여기서 'name'과 'city' 값을 자유롭게 바꿔보세요!"
+    },
+    {
+      "id": "a1b2c3d4-0001-0001-0001-000000000003",
+      "name": "⚙️ 코드: 인사말 만들기",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "// ✅ 앞 노드에서 전달된 데이터 가져오기\nconst name = $input.first().json.name;\nconst city = $input.first().json.city;\n\n// ✅ 오늘 날짜 만들기\nconst today = new Date();\nconst dateStr = today.toLocaleDateString('ko-KR', {\n  year: 'numeric',\n  month: 'long',\n  day: 'numeric',\n  weekday: 'long'\n});\n\nconst hour = today.getHours();\nlet timeGreeting;\nif (hour < 12) timeGreeting = '좋은 아침이에요';\nelse if (hour < 18) timeGreeting = '좋은 오후예요';\nelse timeGreeting = '좋은 저녁이에요';\n\n// ✅ 결과 데이터 반환 (항상 배열 형태로!)\nreturn [{\n  json: {\n    greeting: `${timeGreeting}, ${name}님! 🎉`,\n    message: `오늘은 ${dateStr}입니다. ${city}에서 n8n 자동화를 시작해보세요!`,\n    name: name,\n    city: city,\n    date: dateStr,\n    timestamp: today.toISOString()\n  }\n}];"
+      },
+      "notes": "💡 Code 노드로 JavaScript를 직접 작성할 수 있어요.\n$input.first().json 으로 앞 노드의 데이터를 가져옵니다."
+    },
+    {
+      "id": "a1b2c3d4-0001-0001-0001-000000000004",
+      "name": "✅ 결과 확인",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [900, 300],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-101",
+              "name": "최종_인사말",
+              "value": "={{ $json.greeting }}",
+              "type": "string"
+            },
+            {
+              "id": "field-102",
+              "name": "메시지",
+              "value": "={{ $json.message }}",
+              "type": "string"
+            },
+            {
+              "id": "field-103",
+              "name": "실행시각",
+              "value": "={{ $json.timestamp }}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "notes": "🔍 여기서 최종 결과를 확인할 수 있어요.\n={{ }} 표현식으로 앞 노드 데이터를 참조합니다."
+    }
+  ],
+  "connections": {
+    "🟢 시작: 수동 실행 버튼": {
+      "main": [
+        [
+          {
+            "node": "📝 데이터 설정: 이름 입력",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📝 데이터 설정: 이름 입력": {
+      "main": [
+        [
+          {
+            "node": "⚙️ 코드: 인사말 만들기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ 코드: 인사말 만들기": {
+      "main": [
+        [
+          {
+            "node": "✅ 결과 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "tags": ["초보자", "튜토리얼", "hello-world"]
+}

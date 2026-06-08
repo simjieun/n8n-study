@@ -1,0 +1,195 @@
+{
+  "name": "[CRON] JS/React 기술 뉴스 브리핑 → Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "node-schedule",
+      "name": "매일 09:00 KST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [256, 304]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "js-react-briefing",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "node-webhook",
+      "name": "수동 웹훅 트리거",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [256, 512]
+    },
+    {
+      "parameters": {
+        "url": "https://javascriptweekly.com/rss",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "node-js-weekly",
+      "name": "JavaScript Weekly RSS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [560, 304],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "url": "https://react.statuscode.com/rss",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "node-react-status",
+      "name": "React Status RSS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [864, 304],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "url": "https://news.hada.io/rss/news",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "node-geeknews",
+      "name": "GeekNews RSS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [1168, 304],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const jsWeeklyData = $('JavaScript Weekly RSS').item.json;\nconst reactStatusData = $('React Status RSS').item.json;\nconst geekNewsData = $('GeekNews RSS').item.json;\n\nfunction parseItemsFromRss(xml, limit) {\n  const items = [];\n  let pos = 0;\n  while (items.length < limit && pos < xml.length) {\n    const itemOpen = xml.indexOf('<item>', pos);\n    if (itemOpen === -1) break;\n    const itemClose = xml.indexOf('</item>', itemOpen);\n    if (itemClose === -1) break;\n    const seg = xml.substring(itemOpen + 6, itemClose);\n\n    let title = '';\n    const tO = seg.indexOf('<title>'), tC = seg.indexOf('</title>');\n    if (tO !== -1 && tC !== -1) {\n      title = seg.substring(tO + 7, tC).replace(/<![CDATA[|]]>/g, '').trim();\n    }\n\n    let link = '';\n    const lO = seg.indexOf('<link>'), lC = seg.indexOf('</link>');\n    if (lO !== -1 && lC !== -1) {\n      link = seg.substring(lO + 6, lC).trim();\n    }\n    if (!link) {\n      const gm = seg.match(/<guid[^>]*>([^<]+)<\\/guid>/);\n      if (gm) link = gm[1].trim();\n    }\n\n    if (title) items.push({ title, link });\n    pos = itemClose + 7;\n  }\n  return items;\n}\n\nconst slackLink = (item, i) =>\n  `${i + 1}. ${item.link ? '<' + item.link + '|' + item.title + '>' : item.title}`;\n\nconst jsArticles = parseItemsFromRss(jsWeeklyData.data || jsWeeklyData.body || '', 4);\nconst reactArticles = parseItemsFromRss(reactStatusData.data || reactStatusData.body || '', 4);\nconst geekArticles = parseItemsFromRss(geekNewsData.data || geekNewsData.body || '', 5);\n\nconst today = new Date().toLocaleDateString('ko-KR', {\n  timeZone: 'Asia/Seoul',\n  year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'\n});\n\nconst prompt =\n  '아래 JS/React 기술 뉴스를 바탕으로 개발자를 위한 아침 기술 브리핑을 한국어로 작성해주세요.\\n' +\n  '기사 목록에 <URL|제목> Slack 링크 형식이 포함되어 있습니다. 이 형식을 반드시 그대로 유지해주세요.\\n' +\n  '간결하고 읽기 쉽게, 이모지를 적절히 사용해주세요.\\n\\n' +\n  '[JavaScript Weekly 최신 아티클]\\n' +\n  jsArticles.map(slackLink).join('\\n') +\n  '\\n\\n[React Status 최신 소식]\\n' +\n  reactArticles.map(slackLink).join('\\n') +\n  '\\n\\n[GeekNews 트렌딩]\\n' +\n  geekArticles.map(slackLink).join('\\n') +\n  '\\n\\n형식:\\n' +\n  '- 제목: ⚡ JS/React 기술 브리핑 (' + today + ')\\n' +\n  '- 각 소스별 핵심 소식 2~3개를 Slack 링크(<URL|제목>) 그대로 포함하여 1~2줄 요약\\n' +\n  '- 오늘의 개발 한마디 (동기부여 메시지)';\n\nreturn [{ json: { prompt } }];"
+      },
+      "id": "node-code",
+      "name": "데이터 통합 및 프롬프트 생성",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1472, 304]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_OPENAI_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"model\": \"gpt-4o-mini\", \"max_tokens\": 1024, \"messages\": [{\"role\": \"user\", \"content\": {{JSON.stringify($json.prompt)}}}]}",
+        "options": {}
+      },
+      "id": "node-openai",
+      "name": "ChatGPT AI 요약",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [1776, 304],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://slack.com/api/chat.postMessage",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_SLACK_BOT_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"channel\": \"#n8n-workflow\", \"text\": {{JSON.stringify($json.choices[0].message.content)}}}",
+        "options": {}
+      },
+      "id": "node-slack",
+      "name": "Slack 채널 전송",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [2080, 304],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "매일 09:00 KST": {
+      "main": [[{"node": "JavaScript Weekly RSS", "type": "main", "index": 0}]]
+    },
+    "수동 웹훅 트리거": {
+      "main": [[{"node": "JavaScript Weekly RSS", "type": "main", "index": 0}]]
+    },
+    "JavaScript Weekly RSS": {
+      "main": [[{"node": "React Status RSS", "type": "main", "index": 0}]]
+    },
+    "React Status RSS": {
+      "main": [[{"node": "GeekNews RSS", "type": "main", "index": 0}]]
+    },
+    "GeekNews RSS": {
+      "main": [[{"node": "데이터 통합 및 프롬프트 생성", "type": "main", "index": 0}]]
+    },
+    "데이터 통합 및 프롬프트 생성": {
+      "main": [[{"node": "ChatGPT AI 요약", "type": "main", "index": 0}]]
+    },
+    "ChatGPT AI 요약": {
+      "main": [[{"node": "Slack 채널 전송", "type": "main", "index": 0}]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true
+  },
+  "tags": []
+}

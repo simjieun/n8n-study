@@ -1,0 +1,144 @@
+{
+  "name": "02. 매일 아침 서울 날씨 체크 (스케줄 자동화)",
+  "nodes": [
+    {
+      "id": "b2c3d4e5-0002-0002-0002-000000000001",
+      "name": "⏰ 스케줄: 매일 오전 8시",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [240, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "notes": "⏰ Schedule Trigger: 매일 오전 8시 자동 실행\n크론 표현식 '0 8 * * *' = 매일 8시 0분\n\n💡 크론 형식: 분 시 일 월 요일\n  예) '0 9 * * 1-5' = 평일 오전 9시\n  예) '*/30 * * * *' = 30분마다"
+    },
+    {
+      "id": "b2c3d4e5-0002-0002-0002-000000000002",
+      "name": "🌐 HTTP: 서울 날씨 가져오기",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [460, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "https://wttr.in/Seoul",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "j1"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "notes": "🌐 HTTP Request: 외부 API에서 데이터 가져오기\nwttr.in은 날씨 정보를 제공하는 무료 API예요.\n\n?format=j1 → JSON 형식으로 날씨 데이터 반환\n인증 없이 무료로 사용 가능!"
+    },
+    {
+      "id": "b2c3d4e5-0002-0002-0002-000000000003",
+      "name": "⚙️ 코드: 날씨 데이터 가공",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "// ✅ HTTP 응답 데이터 가져오기\nconst data = $input.first().json;\n\n// 현재 날씨 정보 추출\nconst current = data.current_condition?.[0];\nconst weather = data.weather?.[0];\nconst nearestArea = data.nearest_area?.[0];\n\nif (!current) {\n  return [{ json: { error: '날씨 데이터를 가져올 수 없습니다.' } }];\n}\n\n// 날씨 코드를 이모지로 변환\nconst weatherCode = parseInt(current.weatherCode);\nlet weatherEmoji = '🌤';\nif (weatherCode <= 113) weatherEmoji = '☀️';         // 맑음\nelse if (weatherCode <= 119) weatherEmoji = '⛅';   // 구름 조금\nelse if (weatherCode <= 143) weatherEmoji = '🌫';   // 안개\nelse if (weatherCode <= 263) weatherEmoji = '🌧';   // 비\nelse if (weatherCode <= 335) weatherEmoji = '❄️';   // 눈\nelse if (weatherCode <= 389) weatherEmoji = '⛈';   // 천둥\n\n// 날짜/시간 포맷\nconst now = new Date();\nconst dateStr = now.toLocaleDateString('ko-KR', {\n  year: 'numeric', month: 'long', day: 'numeric', weekday: 'short'\n});\n\n// 날씨 요약 메시지 생성\nconst tempC = current.temp_C;\nconst feelsLike = current.FeelsLikeC;\nconst humidity = current.humidity;\nconst desc = current.lang_ko?.[0]?.value || current.weatherDesc?.[0]?.value || '알 수 없음';\n\nconst maxTemp = weather?.maxtempC || '-';\nconst minTemp = weather?.mintempC || '-';\n\nconst summary = [\n  `📅 ${dateStr} 서울 날씨 리포트`,\n  `${weatherEmoji} 현재: ${desc}`,\n  `🌡 기온: ${tempC}°C (체감 ${feelsLike}°C)`,\n  `📊 최고/최저: ${maxTemp}°C / ${minTemp}°C`,\n  `💧 습도: ${humidity}%`\n].join('\\n');\n\nreturn [{\n  json: {\n    summary,\n    temperature: parseInt(tempC),\n    feelsLike: parseInt(feelsLike),\n    humidity: parseInt(humidity),\n    maxTemp: parseInt(maxTemp),\n    minTemp: parseInt(minTemp),\n    weatherEmoji,\n    description: desc,\n    checkedAt: now.toISOString(),\n    date: dateStr\n  }\n}];"
+      },
+      "notes": "⚙️ Code 노드: JSON 데이터를 원하는 형태로 가공\nwttr.in API의 응답을 파싱해서 깔끔한 날씨 리포트를 만들어요.\n\n주요 패턴:\n- $input.first().json → 앞 노드 결과\n- 조건문으로 날씨 코드를 이모지로 변환\n- 배열로 반환 (n8n의 규칙!)"
+    },
+    {
+      "id": "b2c3d4e5-0002-0002-0002-000000000004",
+      "name": "✅ 날씨 리포트 완성",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [900, 300],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "wfield-001",
+              "name": "날씨_요약",
+              "value": "={{ $json.summary }}",
+              "type": "string"
+            },
+            {
+              "id": "wfield-002",
+              "name": "현재기온",
+              "value": "={{ $json.temperature }}",
+              "type": "number"
+            },
+            {
+              "id": "wfield-003",
+              "name": "습도",
+              "value": "={{ $json.humidity }}",
+              "type": "number"
+            },
+            {
+              "id": "wfield-004",
+              "name": "날씨아이콘",
+              "value": "={{ $json.weatherEmoji }}",
+              "type": "string"
+            },
+            {
+              "id": "wfield-005",
+              "name": "조회시각",
+              "value": "={{ $json.checkedAt }}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "notes": "✅ 완성된 날씨 리포트!\n\n🚀 다음 단계로 확장하려면:\n- Gmail 노드 추가 → 이메일로 발송\n- Slack 노드 추가 → 채널에 알림\n- Google Sheets 노드 → 스프레드시트에 기록\n- Telegram 노드 → 메시지 전송"
+    }
+  ],
+  "connections": {
+    "⏰ 스케줄: 매일 오전 8시": {
+      "main": [
+        [
+          {
+            "node": "🌐 HTTP: 서울 날씨 가져오기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🌐 HTTP: 서울 날씨 가져오기": {
+      "main": [
+        [
+          {
+            "node": "⚙️ 코드: 날씨 데이터 가공",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ 코드: 날씨 데이터 가공": {
+      "main": [
+        [
+          {
+            "node": "✅ 날씨 리포트 완성",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "Asia/Seoul"
+  },
+  "tags": ["초보자", "튜토리얼", "날씨", "스케줄", "HTTP"]
+}
